@@ -1,0 +1,66 @@
+name: Build down any
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build down any.exe
+        run: |
+          pip install pyinstaller
+          pyinstaller --onefile --windowed --name "down any" down-any/down_any.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: "dist/down any.exe"
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk aria2 curl wget git ffmpeg nodejs
+          pip install pyinstaller
+      - name: Build down any.AppImage
+        run: |
+          cp down-any/down_any.py down-any/build_appimage.sh .
+          chmod +x build_appimage.sh
+          ./build_appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: "down any.AppImage"
+
+  package-both:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-exe
+          path: out/
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-appimage
+          path: out/
+      - name: Zip only the two executables
+        run: |
+          cd out
+          zip -9 "../down-any-executables.zip" "down any.exe" "down any.AppImage"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: down-any-executables
+          path: down-any-executables.zip
