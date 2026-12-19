@@ -1,0 +1,76 @@
+name: Build down any
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build down any.exe
+        shell: pwsh
+        run: |
+          $script = Get-ChildItem -Recurse -Filter "down_any.py" | Select-Object -First 1
+          if (-not $script) { throw "down_any.py not found in repository!" }
+          pip install pyinstaller
+          pyinstaller --onefile --windowed --name "down any" "$($script.FullName)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: "dist/down any.exe"
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk aria2 curl wget git ffmpeg nodejs
+          pip install pyinstaller
+      - name: Build down any.AppImage
+        run: |
+          SCRIPT_PY="$(find . -name 'down_any.py' | head -n 1)"
+          SCRIPT_SH="$(find . -name 'build_appimage.sh' | head -n 1)"
+          if [ -z "$SCRIPT_PY" ] || [ -z "$SCRIPT_SH" ]; then
+            echo "Error: down_any.py or build_appimage.sh not found in repository!"
+            exit 1
+          fi
+          cp "$SCRIPT_PY" ./down_any.py 2>/dev/null || true
+          cp "$SCRIPT_SH" ./build_appimage.sh 2>/dev/null || true
+          chmod +x ./build_appimage.sh
+          ./build_appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: "down any.AppImage"
+
+  package-both:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-exe
+          path: out/
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-appimage
+          path: out/
+      - name: Zip only the two executables
+        run: |
+          cd out
+          zip -9 "../down-any-executables.zip" "down any.exe" "down any.AppImage"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: down-any-executables
+          path: down-any-executables.zip
